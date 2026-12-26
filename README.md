@@ -1,124 +1,61 @@
 # TSqlJump
 
-> A lightweight SSMS 22 extension that lets you jump from T-SQL code 
-> to database objects — open scripts for tables, views, stored procedures, 
-> functions and triggers, or locate them in Object Explorer with a single shortcut.
+An SSMS 22 extension for working with database objects without leaving the editor: open a table in the designer, open the script of a view, procedure, function or trigger, find an object in Object Explorer, and look at related tables side by side on a data diagram.
 
-![T-SQL Editor Context Menu](docs/images/context-menu.png)
-*Right-click any object name in the T-SQL editor to access TSqlJump commands.*
+![T-SQL editor context menu](docs/images/context-menu.png)
 
----
+## Commands
 
-## Features
+| Shortcut         | Command                       | What it does                                                                 |
+| ---------------- | ----------------------------- | ---------------------------------------------------------------------------- |
+| `Ctrl+F12`       | **Design / Modify**           | Opens a table in the designer, any other object as a script in a new query   |
+| `Shift+F12`      | **Locate in Object Explorer** | Selects the object in Object Explorer                                        |
+| `Ctrl+Shift+F12` | **Quick Object Search**       | Finds an object by name                                                      |
+| `F12`            | **Insert Template**           | Inserts a T-SQL snippet                                                      |
+| `Ctrl+Shift+D`   | **Data Diagram**              | Shows related tables and their data on a diagram                             |
 
-| Shortcut           | Action                                                              |
-| ------------------ | --------------------------------------------------------------------- |
-| `Ctrl+F12`         | **Go to Object** — Opens the object's script in a new query window    |
-| `Shift+F12`        | **Locate in Object Explorer** — Highlights the object in OE           |
-| `Ctrl+Shift+F12`   | **Quick Object Search** — Search for any object by name and act on it |
-| `F12`              | **Insert Template** — Inserts a T-SQL snippet                         |
+The first two work on the object name under the cursor and are also in the editor's right-click menu. The others are in the **Tools** menu.
 
-### Supported Object Types
+Supported objects: tables, views, stored procedures, functions (scalar, table-valued, inline) and triggers.
 
-- ✅ Tables
-- ✅ Views
-- ✅ Stored Procedures
-- ✅ Scalar / Table-Valued / Inline Table-Valued Functions
-- ✅ DML & CLR Triggers
-
-*(All three commands — Go to Object, Locate in Object Explorer, and Quick Object Search — support the same object types.)*
-
----
-
-## Installation
-
-### Requirements
-
-- **SSMS 22** (based on Visual Studio 2022 Shell)
-- **.NET Framework 4.7.2+**
-
-### Install via PowerShell
-
-```powershell
-& "C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\VSIXInstaller.exe" "TSqlJump.vsix"
-```
-
-Or simply **double-click** the `.vsix` file.
-
----
-
-## Uninstallation
-
-> ⚠️ **SSMS does not provide an "Extensions" menu** like Visual Studio does. 
-> You cannot uninstall extensions via the UI. Use PowerShell instead.
-
-### Uninstall via PowerShell
-
-```powershell
-& "C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\VSIXInstaller.exe" /uninstall:TSqlJump.0bf60e5c-56a0-4e73-b80b-1538cd279d71
-```
-
-The `/uninstall:` argument requires the **full extension ID** in the form:
-
-```
-<DisplayName>.<GUID>
-```
-
-You can find the exact ID in `source.extension.vsixmanifest`.
-
----
-
-## Usage
-
-Place your cursor over any object name in the SQL editor:
-
-```sql
-SELECT * FROM [dbo].[Sys_Settings]
---             ^^^^^^^^^^^^^^^ cursor anywhere here
-```
-
-Then press:
-
-- **`Ctrl+F12`** → Opens the object's `ALTER` / `CREATE` script in a new query window.
-- **`Shift+F12`** → Locates the object in **Object Explorer** (highlights it, ready for right-click actions like *Design*).
-
-Don't have your cursor on an object, or don't remember the exact name? Press **`Ctrl+Shift+F12`** anywhere in the editor to open **Quick Object Search** instead — see below.
-
-Anywhere in the editor, press **`F12`** to open the template selector and insert a T-SQL snippet — see [Templates](#templates) below.
-
----
+The table designer and Locate need the server to be connected in Object Explorer.
 
 ## Quick Object Search
 
-Don't have your cursor positioned on an object name — or just don't remember 
-the exact one? Press **`Ctrl+Shift+F12`** anywhere in the T-SQL editor to open 
-a live search dialog.
+Type part of a name; the list filters as you type. The options next to the search box limit it to tables, procedures, functions or views.
 
-- Type any part of a table, view, procedure, function, or trigger name — 
-  results filter as you type.
-- Use **↑ / ↓** to move through the results without leaving the search box.
-- **`F8`** (or double-click) → **Go to Object** — opens the script for the selected item.
-- **`F9`** → **Locate in Object Explorer** for the selected item.
-- **`Esc`** clears the search box first; press it again to close the dialog.
+| Key                                | Action                                        |
+| ---------------------------------- | --------------------------------------------- |
+| `↑` / `↓`                          | Move through the results                      |
+| `F8`, `Ctrl+Enter` or double-click | Design / Modify                               |
+| `F9` or `Enter`                    | Locate in Object Explorer                     |
+| `F5`                               | Open `SELECT * FROM` the table in a new query |
+| `Esc`                              | Clear the search box, then close              |
 
 ![Quick Object Search](docs/images/quick-object-search.png)
 
----
+## Data Diagram
+
+Opens in its own tab. Each table on the diagram is a grid with its data. Selecting a row in one table filters the tables linked to it.
+
+![Data Diagram](docs/images/data-diagram.png)
+
+- Add tables from the list on the left. Foreign keys are drawn automatically.
+- Type a filter, or right-click a column or cell to filter and sort.
+- Tables that reference themselves can be shown as a tree.
+- Link tables that have no foreign key with **1..2** (click two columns) or **New relation...**. These links exist only on the diagram, not in the database.
+- **Paste SQL...** adds the tables and joins of a query. The query is not run.
+- Tables are read-only until you click the padlock. Changes are written to the database only when you save them. Rows cannot be added or deleted.
+- Right-click a table's title, or its row in the list, for **Locate in Object Explorer** and **Design**.
+- A diagram can be saved as a `.tsqldiagram` file. It contains no connection details and no table data, but it does contain your filter texts.
 
 ## Templates
 
-Templates are stored in a TOML file located at:
-
-```
-%LocalAppData%\TSqlJump\Templates.toml
-```
-
-Click the **"Templates.toml"** link in the template dialog to open it directly.
+`F12` opens the template list.
 
 ![Insert Template](docs/images/tools-menu.png)
-*Press `F12` anywhere in the editor to open the template selector.*
 
-### Example Template
+Templates are stored in `%LocalAppData%\TSqlJump\Templates.toml`. The link at the bottom of the window opens the file.
 
 ```toml
 [[snippet]]
@@ -137,38 +74,34 @@ DELETE FROM
 WHERE """
 ```
 
----
+## Installation
 
-## "Locate in Object Explorer"
+Close SSMS and double-click `TSqlJump.vsix`, or run:
 
-TSqlJump uses the **official Object Explorer navigation API** 
-(`IObjectExplorerService.FindNode` + `SynchronizeTree`) to **highlight the object** 
-in Object Explorer. From there, right-click → **Design** — one click away, 
-and 100% compatible with all SSMS versions.
+```powershell
+& "C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\VSIXInstaller.exe" "TSqlJump.vsix"
+```
 
----
+To uninstall:
 
-## Building from Source
+```powershell
+& "C:\Program Files\Microsoft SQL Server Management Studio 22\Release\Common7\IDE\VSIXInstaller.exe" /uninstall:TSqlJump.0bf60e5c-56a0-4e73-b80b-1538cd279d71
+```
+
+## Building from source
+
+Needs Windows, the .NET 10 SDK and SSMS 22 installed in its default folder (the project references its assemblies).
 
 ```bash
 git clone https://github.com/datakent/TSqlJump.git
 cd TSqlJump
-msbuild TSqlJump.csproj /p:Configuration=Release
+dotnet build TSqlJump/TSqlJump.csproj -c Release -p:DeployExtension=false
 ```
 
-Requires:
-- Visual Studio 2022 (with VSIX workload)
-- SSMS 22 installed (for reference assemblies)
-
----
+The extension is created as `TSqlJump/bin/Release/net472/TSqlJump.vsix`.
 
 ## License
 
-MIT © 2026 [datakent]
+MIT © 2026 datakent
 
----
-
-## Contributing
-
-Pull requests welcome! For major changes, please open an issue first 
-to discuss what you'd like to change.
+Pull requests are welcome. For larger changes, please open an issue first.
