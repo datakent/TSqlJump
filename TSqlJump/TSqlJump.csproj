@@ -72,4 +72,13 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <!-- DLL'in dosya sürümü manifest'ten gelir; sürüm tek yerde (source.extension.vsixmanifest) değiştirilir. -->
+  <Target Name="ReadManifestVersion" BeforeTargets="GetAssemblyVersion">
+    <XmlPeek XmlInputPath="source.extension.vsixmanifest"
+             Namespaces="&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/developer/vsx-schema/2011' /&gt;"
+             Query="/m:PackageManifest/m:Metadata/m:Identity/@Version">
+      <Output TaskParameter="Result" PropertyName="FileVersion" />
+    </XmlPeek>
+  </Target>
 </Project>

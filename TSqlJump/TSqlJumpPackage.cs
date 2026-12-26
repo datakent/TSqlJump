@@ -25,7 +25,8 @@ namespace TSqlJump
     /// </para>
     /// </remarks>
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [ProvideMenuResource("Menus.ctmenu", 1)]
+    [ProvideMenuResource("Menus.ctmenu", 4)] // menü değiştikçe artmalı, yoksa SSMS eski menüyü gösterir
+    [ProvideToolWindow(typeof(DataDiagramWindow), Style = VsDockStyle.MDI, MultiInstances = true, Transient = true, DocumentLikeTool = true)]
     [Guid(TSqlJumpPackage.PackageGuidString)]
     public sealed class TSqlJumpPackage : AsyncPackage
     {
@@ -64,6 +65,19 @@ namespace TSqlJump
             .SwitchToMainThreadAsync(cancellationToken);
 
             await MenuCommands.InitializeAsync(this);
+        }
+
+        /// <summary>SSMS kapanmadan önce diyagramlardaki kaydedilmemiş değişiklikleri sorar.</summary>
+        protected override int QueryClose(out bool canClose)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            int result = base.QueryClose(out canClose);
+
+            if (canClose)
+                canClose = DataDiagramWindow.ConfirmCloseAll();
+
+            return result;
         }
 
         #endregion

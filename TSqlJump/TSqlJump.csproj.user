@@ -5,6 +5,39 @@
     <Compile Update="CodeTemplateForm.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Update="Diagram\DiagramCanvas.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Update="Diagram\DiagramCanvas.Links.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Update="Diagram\DiagramToolbar.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Update="Diagram\DiagramView.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="Diagram\EditForms.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Diagram\GridScrollBar.cs">
+      <SubType>Component</SubType>
+    </Compile>
+    <Compile Update="Diagram\PasteSqlForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Diagram\RelationForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Update="Diagram\TableContainer.Editing.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="Diagram\TableContainer.Look.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="Diagram\TablePicker.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Update="QuickObjectSearchForm.cs">
       <SubType>Form</SubType>
     </Compile>

@@ -11,7 +11,8 @@ namespace TSqlJump
     public enum QuickObjectSearchAction
     {
         GoToObject,
-        Locate
+        Locate,
+        SelectTable
     }
 
     public sealed class QuickObjectSearchForm : Form
@@ -20,13 +21,25 @@ namespace TSqlJump
         private readonly string database;
 
         private TextBox txtSearch;
+        //private Label lblHint;
+        private RadioButton chkAll;
+        private RadioButton chkTB;
+        private RadioButton chkSP;
+        private RadioButton chkFN;
+        private RadioButton chkVW;
+
         private ListView lstResults;
         private Button btnGoToObject;
         private Button btnLocate;
+        private Button btnSelectTable;
         private Button btnCancel;
 
         private readonly Timer debounceTimer;
-        private int searchGeneration;
+        private int searchGeneration;       
+
+
+        private static readonly string[] AllTypes =
+            { "U", "V", "P", "FN", "TF", "IF", "TR", "TA" };
 
         public SqlObjectReference SelectedReference { get; private set; }
         public string SelectedObjectType { get; private set; }
@@ -36,10 +49,9 @@ namespace TSqlJump
         {
             templateConnection = connection;
 
-            if(DatabaseName != "")
-                database = DatabaseName;
-            else
-                database = connection.Database;
+            database = string.IsNullOrEmpty(DatabaseName)
+                ? connection.Database
+                : DatabaseName;
 
             debounceTimer = new Timer { Interval = 300 };
             debounceTimer.Tick += (s, e) => { debounceTimer.Stop(); PerformSearch(); };
@@ -51,22 +63,75 @@ namespace TSqlJump
         {
             Text = "Quick Object Search - " + database;
             StartPosition = FormStartPosition.CenterScreen;
-            Width = 680;
+            Width = 720;
             Height = 560;
             MinimizeBox = false;
             MaximizeBox = false;
-            MinimumSize = new Size(560, 400);
+            MinimumSize = new Size(720, 400);
             KeyPreview = true;
             ShowIcon = false;
 
-            txtSearch = new TextBox
+            var topPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 38,
+                Height = 60,
+                Padding = new Padding(2),
                 Font = new Font("Segoe UI", 13F)
+            };
+
+            txtSearch = new TextBox
+            {
+                Height = 38,
+                Width = 300,
+                Font = new Font("Segoe UI", 13F),
+                Location = new Point(12, 12)
             };
             txtSearch.TextChanged += TxtSearch_TextChanged;
             txtSearch.KeyDown += TxtSearch_KeyDown;
+
+
+            chkAll = new RadioButton
+            {
+                Text = "&All",
+                Location = new Point(333, 13),
+                Checked = true,
+                Width = 61,
+                Height = 34
+            };
+            chkTB = new RadioButton
+            {
+                Text = "&TB",
+                Location = new Point(398, 13),
+                Width = 61,
+                Height = 34
+            };
+            chkSP = new RadioButton
+            {
+                Text = "&SP",
+                Location = new Point(464, 13),
+                Width = 61,
+                Height = 34
+            };
+            chkFN = new RadioButton
+            {
+                Text = "&FN",
+                Location = new Point(529, 13),
+                Width = 61,
+                Height = 34
+            };
+            chkVW = new RadioButton
+            {
+                Text = "&VW",
+                Location = new Point(597, 13),
+                Width = 70,
+                Height = 34
+            };
+            chkAll.CheckedChanged += Filter_CheckedChanged;
+            chkTB.CheckedChanged += Filter_CheckedChanged;
+            chkSP.CheckedChanged += Filter_CheckedChanged;
+            chkFN.CheckedChanged += Filter_CheckedChanged;
+            chkVW.CheckedChanged += Filter_CheckedChanged;
+
 
             lstResults = new ListView
             {
@@ -77,9 +142,10 @@ namespace TSqlJump
                 Font = new Font("Segoe UI", 12F),
                 OwnerDraw = true
             };
+            
 
-            lstResults.Columns.Add("Object Name", 420);
-            lstResults.Columns.Add("Object Type", 180);
+            lstResults.Columns.Add("Object Name", 440);
+            lstResults.Columns.Add("Object Type", 190);
             lstResults.DoubleClick += (s, e) => TryAccept(QuickObjectSearchAction.GoToObject);
             lstResults.KeyDown += LstResults_KeyDown;
 
@@ -96,7 +162,7 @@ namespace TSqlJump
                 Font = new Font("Segoe UI", 13F)
             };
 
-            btnGoToObject = new Button { Text = "Go to Object (F8)", Width = 200, Height = 40, Top = 1 };
+            btnGoToObject = new Button { Text = "Design / Modify (F8)", Width = 230, Height = 40, Top = 1 };
             btnGoToObject.Click += (s, e) => TryAccept(QuickObjectSearchAction.GoToObject);
 
             btnLocate = new Button { Text = "Locate in Object Explorer (F9)", Width = 320, Height = 40, Top = 1 };
@@ -105,17 +171,35 @@ namespace TSqlJump
             btnCancel = new Button { Text = "Cancel", Width = 90, Height = 40, Top = 1 };
             btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
 
+            btnSelectTable = new Button { Text = "S*F (F5)", Width = 100, Height = 40, Top = 1, Visible = false };
+            btnSelectTable.Click += (s, e) => TrySelectTable();
+
             buttonPanel.Controls.Add(btnCancel);
+            buttonPanel.Controls.Add(btnSelectTable);
             buttonPanel.Controls.Add(btnLocate);
             buttonPanel.Controls.Add(btnGoToObject);
 
+            topPanel.Controls.Add(txtSearch);
+            topPanel.Controls.Add(chkAll);
+            topPanel.Controls.Add(chkTB);
+            topPanel.Controls.Add(chkSP);
+            topPanel.Controls.Add(chkFN);
+            topPanel.Controls.Add(chkVW);
+            //topPanel.Controls.Add(lblHint);
+
+
+            Controls.Add(topPanel);
             Controls.Add(lstResults);
             Controls.Add(buttonPanel);
-            Controls.Add(txtSearch);
+
+            lstResults.BringToFront();
 
             KeyDown += QuickObjectSearchForm_KeyDown;
             Shown += (s, e) => txtSearch.Focus();
         }
+
+
+        
 
         // Sütun Başlıklarını Kalın Çizen Kısım
         private void lstResults_DrawColumnHeader(object sender, DrawListViewColumnHeaderEventArgs e)
@@ -148,17 +232,73 @@ namespace TSqlJump
             e.DrawDefault = true; // Alt öğeler normal standartta çizilsin
         }
 
+
+
+        private string[] GetSelectedTypeCodes()
+        {
+            if (chkTB.Checked) return new[] { "U" };
+            if (chkSP.Checked) return new[] { "P" };
+            if (chkFN.Checked) return new[] { "FN", "TF", "IF" };
+            if (chkVW.Checked) return new[] { "V" };
+
+            return AllTypes;   // "All" (triggers included)
+        }
+
+        private void Filter_CheckedChanged(object sender, EventArgs e)
+        {
+            // Switching radios fires the event twice: once for the one being
+            // unchecked, once for the new one. Only react to the newly checked one.
+            if (sender is RadioButton rb && !rb.Checked)
+                return;
+
+            txtSearch.Focus();
+            debounceTimer.Stop();
+
+            if (txtSearch.Text.Trim().Length == 0)
+                ClearResults();
+            else
+                PerformSearch();      // no debounce, a click should refresh immediately
+        }
+
         private void TxtSearch_TextChanged(object sender, EventArgs e)
         {
             debounceTimer.Stop();
 
             if (txtSearch.Text.Trim().Length == 0)
             {
-                lstResults.Items.Clear();
+                ClearResults();
                 return;
             }
 
             debounceTimer.Start();
+        }
+
+        private void PerformSearch()
+        {
+            string term = txtSearch.Text.Trim();
+
+            if (term.Length == 0)
+            {
+                ClearResults();
+                return;
+            }
+
+            // Read the radios here on the UI thread, not inside Task.Run.
+            string[] typeCodes = GetSelectedTypeCodes();
+
+            int generation = ++searchGeneration;
+
+            Task.Run(() => QueryObjects(templateConnection, database, term, typeCodes))
+                .ContinueWith(t =>
+                {
+                    if (generation != searchGeneration)
+                        return;
+
+                    if (t.IsFaulted || IsDisposed)
+                        return;
+
+                    BeginInvoke(new Action(() => PopulateResults(t.Result)));
+                });
         }
 
         private void TxtSearch_KeyDown(object sender, KeyEventArgs e)
@@ -225,7 +365,13 @@ namespace TSqlJump
 
         private void QuickObjectSearchForm_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.F8)
+            if (e.KeyCode == Keys.F5)
+            {
+                TrySelectTable();
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+            }
+            else if (e.KeyCode == Keys.F8)
             {
                 TryAccept(QuickObjectSearchAction.GoToObject);
                 e.Handled = true;
@@ -234,6 +380,13 @@ namespace TSqlJump
             else if (e.KeyCode == Keys.F9)
             {
                 TryAccept(QuickObjectSearchAction.Locate);
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+            }
+            else if (e.KeyCode == Keys.F12)
+            {
+                DialogResult = DialogResult.Cancel; 
+                Close();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
             }
@@ -262,29 +415,12 @@ namespace TSqlJump
             Close();
         }
 
-        private void PerformSearch()
+        
+
+        private void ClearResults()
         {
-            string pattern = txtSearch.Text.Trim();
-
-            if (pattern.Length == 0)
-            {
-                lstResults.Items.Clear();
-                return;
-            }
-
-            int generation = ++searchGeneration;
-
-            Task.Run(() => QueryObjects(templateConnection, database, pattern))
-                .ContinueWith(t =>
-                {
-                    if (generation != searchGeneration)
-                        return;
-
-                    if (t.IsFaulted || IsDisposed)
-                        return;
-
-                    BeginInvoke(new Action(() => PopulateResults(t.Result)));
-                });
+            searchGeneration++;          // discard any search still in flight
+            lstResults.Items.Clear();
         }
 
         private void PopulateResults(List<QuickSearchResult> results)
@@ -309,6 +445,33 @@ namespace TSqlJump
             {
                 lstResults.EndUpdate();
             }
+        }
+
+        /// <summary>
+        /// Select Table is only valid for user tables (type "U").
+        /// For any other object type the user gets a message instead.
+        /// </summary>
+        private void TrySelectTable()
+        {
+            if (lstResults.SelectedItems.Count == 0)
+                return;
+
+            if (!(lstResults.SelectedItems[0].Tag is QuickSearchResult match))
+                return;
+
+            if (match.TypeCode != "U")
+            {
+                MessageBox.Show(
+                    this,
+                    $"'{match.ObjectName}' is a {DisplayType(match.TypeCode)}, not a table.",
+                    "Quick Object Search",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                return;
+            }
+
+            TryAccept(QuickObjectSearchAction.SelectTable);
         }
 
         private void TryAccept(QuickObjectSearchAction action)
@@ -338,12 +501,16 @@ namespace TSqlJump
             Close();
         }
 
-        private static List<QuickSearchResult> QueryObjects(IDbConnection template, string database, string pattern)
+        private static List<QuickSearchResult> QueryObjects(
+            IDbConnection template, string database, string term, string[] typeCodes)
         {
             var results = new List<QuickSearchResult>();
 
             if (!(template is ICloneable cloneable))
                 return results;
+
+            // Values come only from the constant tables above, never from user input.
+            string typeList = "'" + string.Join("','", typeCodes ?? AllTypes) + "'";
 
             using (var connection = (IDbConnection)cloneable.Clone())
             {
@@ -354,17 +521,17 @@ namespace TSqlJump
 
                 using (IDbCommand cmd = connection.CreateCommand())
                 {
-                    cmd.CommandText = @"
+                    cmd.CommandText = $@"
                         SELECT TOP (100) s.name, o.name, o.type
                         FROM sys.objects o
                         JOIN sys.schemas s ON s.schema_id = o.schema_id
-                        WHERE o.type IN ('U','V','P','FN','TF','IF','TR')
+                        WHERE o.type IN ({typeList})
                           AND o.name LIKE @pattern
                         ORDER BY o.name";
 
                     IDbDataParameter param = cmd.CreateParameter();
                     param.ParameterName = "@pattern";
-                    param.Value = "%" + EscapeLike(pattern) + "%";
+                    param.Value = "%" + EscapeLike(term) + "%";
                     cmd.Parameters.Add(param);
 
                     using (IDataReader reader = cmd.ExecuteReader())

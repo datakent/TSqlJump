@@ -15,6 +15,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using Microsoft.SqlServer.Management.UI.VSIntegration.Editors;
 using Microsoft.SqlServer.Management.UI.VSIntegration.ObjectExplorer;
 
 namespace TSqlJump
@@ -50,7 +51,7 @@ namespace TSqlJump
             switch (objectType)
             {
                 case "USER_TABLE":
-                    OpenTable(reference, connection);
+                    Design(objectType, reference, connection);
                     break;
 
                 case "VIEW":
@@ -84,6 +85,30 @@ namespace TSqlJump
 
 
 
+        private static string QuoteName(string name)
+        {
+            return "[" + name.Replace("]", "]]") + "]";
+        }
+
+        public static void SelectTable(SqlObjectReference reference, IDbConnection connection)
+        {
+            try
+            {
+                string schema = ResolveSchema(reference);
+
+                // dbo ise sade ad, değilse schema.tablo
+                string tableName = string.Equals(schema, "dbo", StringComparison.OrdinalIgnoreCase)
+                    ? QuoteName(reference.ObjectName)
+                    : QuoteName(schema) + "." + QuoteName(reference.ObjectName);
+
+                OpenScriptInNewQuery("SELECT * FROM " + tableName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.ToString(), "TSqlJump - Select Table Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
 
 
 
@@ -193,76 +218,6 @@ namespace TSqlJump
         }
 
 #endregion
-
-        // ---------- TABLO ----------
-
-        private static void OpenTable(SqlObjectReference reference, IDbConnection connection)
-        {
-            //TEST
-            //MessageBox.Show(
-            //    string.Format(
-            //        "TABLE\n\nServer: {0}\nDatabase: {1}\nSchema: {2}\nObject: {3}\n\nConnection: {4}",
-            //        reference.Server ?? "(current)",
-            //        reference.Database ?? "(current)",
-            //        reference.Schema ?? "(default)",
-            //        reference.ObjectName,
-            //        connection.GetType().FullName),
-            //    "TSqlJump - Open Table",
-            //    MessageBoxButtons.OK,
-            //    MessageBoxIcon.Information);
-
-
-            try
-            {
-                using (new WaitCursorScope())
-                {
-                    var server = GetServer(connection);
-                    var db = server.Databases[ResolveDatabase(reference, connection)];
-                    var table = db.Tables[reference.ObjectName, ResolveSchema(reference)];
-
-                    if (table == null)
-                    {
-                        MessageBox.Show($"Table '{reference.ObjectName}' not found.", "TSqlJump",
-                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-
-                    /*
-                            Options = {
-                                ScriptDrops = false,
-                                WithDependencies = false,
-                                DriAll = true,
-                                ExtendedProperties = true,
-                                Indexes = true,
-                                Triggers = true,
-                                ClusteredIndexes = true,
-                                NonClusteredIndexes = true
-                            }                     
-                     */
-
-                    var scripter = new Scripter(server)
-                    {
-                        Options =
-                            {
-                                ScriptDrops = false,
-                                WithDependencies = false,
-                                DriAll = true,
-                                ExtendedProperties = true //MS_Description vs..
-                            }
-                    };
-
-                    var scriptLines = scripter.Script(new Urn[] { table.Urn });
-                    string fullScript = string.Join(Environment.NewLine, scriptLines.Cast<string>());
-
-                    OpenScriptInNewQuery(fullScript);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(ex.ToString(), "TSqlJump - Open Table Error",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
 
         // ---------- STORED PROCEDURE ----------
 
@@ -395,65 +350,10 @@ namespace TSqlJump
             {
                 using (new WaitCursorScope())
                 {
-                    var server = GetServer(connection);
-                    var db = server.Databases[ResolveDatabase(reference, connection)];
-                    string schema = ResolveSchema(reference);
-
-                    Urn urn = null;
-
-                    switch (objectType)
-                    {
-                        case "USER_TABLE":
-                            urn = db.Tables[reference.ObjectName, schema]?.Urn;
-                            break;
-
-                        case "VIEW":
-                            urn = db.Views[reference.ObjectName, schema]?.Urn;
-                            break;
-
-                        case "SQL_STORED_PROCEDURE":
-                            urn = db.StoredProcedures[reference.ObjectName, schema]?.Urn;
-                            break;
-
-                        case "SQL_SCALAR_FUNCTION":
-                        case "SQL_TABLE_VALUED_FUNCTION":
-                        case "SQL_INLINE_TABLE_VALUED_FUNCTION":
-                            urn = db.UserDefinedFunctions[reference.ObjectName, schema]?.Urn;
-                            break;
-
-                        case "SQL_TRIGGER":
-                        case "CLR_TRIGGER":
-                            urn = db.Tables.Cast<Table>()
-                                    .SelectMany(t => t.Triggers.Cast<Trigger>())
-                                    .FirstOrDefault(t => t.Name.Equals(reference.ObjectName, StringComparison.OrdinalIgnoreCase))
-                                    ?.Urn;
-                            break;
-                    }
-
-                    if (urn == null)
-                    {
-                        MessageBox.Show($"Object '{reference.ObjectName}' not found.", "TSqlJump",
-                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return;
-                    }
-
-                    var oe = Package.GetGlobalService(typeof(IObjectExplorerService)) as IObjectExplorerService;
-                    if (oe == null)
-                    {
-                        MessageBox.Show("IObjectExplorerService could not be accessed.", "TSqlJump",
-                            MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
-
-                    INodeInformation node = oe.FindNode(urn.ToString());
+                    INodeInformation node = FindNode(objectType, reference, connection, out IObjectExplorerService oe);
 
                     if (node == null)
-                    {
-                        MessageBox.Show(
-                            "Node not found in Object Explorer.\nIs this server connected and expanded at least once in Object Explorer?",
-                            "TSqlJump", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
-                    }
 
                     //IObjectExplorerService -> SqlWorkbench.Interfaces.dll
                     //Resolved via reverse engineering...
@@ -466,6 +366,111 @@ namespace TSqlJump
                 MessageBox.Show(ex.ToString(), "TSqlJump - Locate Error",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        //Design (tablo tasarım ekranı)
+        public static void Design(string objectType, SqlObjectReference reference, IDbConnection connection)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            try
+            {
+                using (new WaitCursorScope())
+                {
+                    INodeInformation node = FindNode(objectType, reference, connection, out _);
+
+                    if (node == null)
+                        return;
+
+                    var scriptFactory = Package.GetGlobalService(typeof(IScriptFactory)) as IScriptFactory;
+                    // Her çağrıda yeni bir bağlantı nesnesi gelir; onu tasarım penceresi yönetir, burada kapatılmaz.
+                    var managedConnection = node.GetService(typeof(IManagedConnection)) as IManagedConnection;
+
+                    if (scriptFactory == null || managedConnection == null)
+                    {
+                        MessageBox.Show("The table designer could not be accessed.", "TSqlJump",
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+
+                    //Object Explorer'daki Design komutu da aynı yolu izliyor (SQLEditors.dll, VsDocumentMenuItem).
+                    //Parametrenin adı parentUrnString olsa da tablonun kendi URN'i verilir. Tasarım zaten açıksa öne gelir.
+                    scriptFactory.DesignTableOrView(DocumentType.Table, DocumentOptions.ManageConnection, node.Context, managedConnection);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.ToString(), "TSqlJump - Design Error",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        //Objenin Object Explorer'daki düğümü. Bulunamazsa sebebini gösterir ve null döner.
+        private static INodeInformation FindNode(string objectType, SqlObjectReference reference, IDbConnection connection,
+            out IObjectExplorerService oe)
+        {
+            oe = null;
+            var server = GetServer(connection);
+            var db = server.Databases[ResolveDatabase(reference, connection)];
+            string schema = ResolveSchema(reference);
+
+            Urn urn = null;
+
+            switch (objectType)
+            {
+                case "USER_TABLE":
+                    urn = db.Tables[reference.ObjectName, schema]?.Urn;
+                    break;
+
+                case "VIEW":
+                    urn = db.Views[reference.ObjectName, schema]?.Urn;
+                    break;
+
+                case "SQL_STORED_PROCEDURE":
+                    urn = db.StoredProcedures[reference.ObjectName, schema]?.Urn;
+                    break;
+
+                case "SQL_SCALAR_FUNCTION":
+                case "SQL_TABLE_VALUED_FUNCTION":
+                case "SQL_INLINE_TABLE_VALUED_FUNCTION":
+                    urn = db.UserDefinedFunctions[reference.ObjectName, schema]?.Urn;
+                    break;
+
+                case "SQL_TRIGGER":
+                case "CLR_TRIGGER":
+                    urn = db.Tables.Cast<Table>()
+                            .SelectMany(t => t.Triggers.Cast<Trigger>())
+                            .FirstOrDefault(t => t.Name.Equals(reference.ObjectName, StringComparison.OrdinalIgnoreCase))
+                            ?.Urn;
+                    break;
+            }
+
+            if (urn == null)
+            {
+                MessageBox.Show($"Object '{reference.ObjectName}' not found.", "TSqlJump",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return null;
+            }
+
+            oe = Package.GetGlobalService(typeof(IObjectExplorerService)) as IObjectExplorerService;
+            if (oe == null)
+            {
+                MessageBox.Show("IObjectExplorerService could not be accessed.", "TSqlJump",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return null;
+            }
+
+            INodeInformation node = oe.FindNode(urn.ToString());
+
+            if (node == null)
+            {
+                MessageBox.Show(
+                    "Node not found in Object Explorer.\nIs this server connected and expanded at least once in Object Explorer?",
+                    "TSqlJump", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return null;
+            }
+
+            return node;
         }
 
 

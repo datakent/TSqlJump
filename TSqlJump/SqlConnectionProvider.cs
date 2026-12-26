@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Data;
+using System.Data.Common;
 using System.Reflection;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.SqlServer.Management.Common;
@@ -71,6 +72,66 @@ namespace TSqlJump
             catch (Exception ex)
             {
                 return null;
+            }
+        }
+
+
+        /// <summary>
+        /// Diyagram gibi uzun yaşayan pencereler için, aktif bağlantının oturum bilgileriyle
+        /// her çağrıda YENİ ve açık bir bağlantı üreten fonksiyon döndürür (arka plan thread'inden çağrılabilir).
+        /// Sorgu penceresinin kendi bağlantısına dokunulmaz.
+        /// </summary>
+        public static Func<DbConnection> CreateConnectionFactory(out string databaseName)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            databaseName = "";
+            IDbConnection source = GetActiveConnection();
+            bool ownsSource = source == null;
+
+            if (ownsSource)
+                source = GetConnectionFromObjectExplorerSelection(out databaseName);
+
+            if (source == null)
+                return null;
+
+            try
+            {
+                if (string.IsNullOrEmpty(databaseName))
+                    databaseName = source.Database;
+
+                // Kopya, parola ve erişim jetonunu da taşır. ConnectionString ise açılmış bağlantıda parolayı gizler.
+                ICloneable template = (source as ICloneable)?.Clone() as ICloneable;
+
+                if (!(template is DbConnection))
+                    return null;
+
+                string database = databaseName;
+
+                return () =>
+                {
+                    var connection = (DbConnection)template.Clone();
+
+                    try
+                    {
+                        connection.Open();
+
+                        if (!string.Equals(connection.Database, database, StringComparison.OrdinalIgnoreCase))
+                            connection.ChangeDatabase(database);
+
+                        return connection;
+                    }
+                    catch
+                    {
+                        connection.Dispose();
+                        throw;
+                    }
+                };
+            }
+            finally
+            {
+                if (ownsSource)
+                    source.Dispose();
             }
         }
 

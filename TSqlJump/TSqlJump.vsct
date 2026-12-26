@@ -24,11 +24,13 @@
 				</Strings>
 			</Button>
 
-			<!-- Go to Object: Sağ tık grubuna bağlı -->
+			<!-- Design / Modify: Sağ tık grubuna bağlı. Tabloda tasarım ekranını, diğer nesnelerde script'i açar -->
 			<Button guid="guidTSqlJumpCmdSet" id="cmdidGoToObject" type="Button">
 				<Parent guid="guidTSqlJumpCmdSet" id="TSqlJumpContextMenuGroup"/>
 				<Strings>
-					<ButtonText>Go to Object</ButtonText>
+					<ButtonText>Design / Modify</ButtonText>
+					<CanonicalName>DesignOrModify</CanonicalName>
+					<LocCanonicalName>DesignOrModify</LocCanonicalName>
 				</Strings>
 			</Button>
 
@@ -46,6 +48,14 @@
 					<ButtonText>Quick Object Search...</ButtonText>
 				</Strings>
 			</Button>			
+
+			<!-- Data Diagram: Tools grubunda diğer komutların altında -->
+			<Button guid="guidTSqlJumpCmdSet" id="cmdidDataDiagram" priority="0x0200" type="Button">
+				<Parent guid="guidTSqlJumpCmdSet" id="TSqlJumpGroup"/>
+				<Strings>
+					<ButtonText>Data Diagram...</ButtonText>
+				</Strings>
+			</Button>
 			
 		</Buttons>
 	</Commands>
@@ -62,6 +72,7 @@
 		<KeyBinding guid="guidTSqlJumpCmdSet" id="cmdidGoToObject" editor="guidVSStd97" key1="VK_F12" mod1="CONTROL" />
 		<KeyBinding guid="guidTSqlJumpCmdSet" id="cmdidLocateObject" editor="guidVSStd97" key1="VK_F12" mod1="SHIFT" />
 		<KeyBinding guid="guidTSqlJumpCmdSet" id="cmdidQuickObjectSearch" editor="guidVSStd97" key1="VK_F12" mod1="CONTROL SHIFT" />
+		<KeyBinding guid="guidTSqlJumpCmdSet" id="cmdidDataDiagram" editor="guidVSStd97" key1="D" mod1="CONTROL SHIFT" />
 	</KeyBindings>
 
 	<Symbols>
@@ -74,6 +85,7 @@
 			<IDSymbol name="cmdidGoToObject" value="0x0101"/>		
 			<IDSymbol name="cmdidLocateObject" value="0x0102"/>
 			<IDSymbol name="cmdidQuickObjectSearch" value="0x0103"/>
+			<IDSymbol name="cmdidDataDiagram" value="0x0104"/>
 		</GuidSymbol>
 
 		<!-- SSMS SQL Editor Context Menu -->

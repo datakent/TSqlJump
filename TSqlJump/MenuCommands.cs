@@ -16,6 +16,7 @@ namespace TSqlJump
         public const int GoToObjectCommandId = 0x0101;
         public const int LocateObjectCommandId = 0x0102;
         public const int QuickObjectSearchCommandId = 0x0103;
+        public const int DataDiagramCommandId = 0x0104;
 
         public static readonly Guid CommandSet = new Guid("d6c3c7e1-4c76-4c4d-9f3e-7e2e5c6a8b11");
 
@@ -40,6 +41,10 @@ namespace TSqlJump
             var quickSearchCommandId = new CommandID(CommandSet, QuickObjectSearchCommandId);
             var quickSearchCommand = new MenuCommand(ShowQuickObjectSearch, quickSearchCommandId);
             
+            var dataDiagramCommandId = new CommandID(CommandSet, DataDiagramCommandId);
+            var dataDiagramCommand = new MenuCommand(ShowDataDiagram, dataDiagramCommandId);
+
+            commandService.AddCommand(dataDiagramCommand);
             commandService.AddCommand(quickSearchCommand);
             commandService.AddCommand(locateCommand);
             commandService.AddCommand(goToObjectCommand);
@@ -171,13 +176,53 @@ namespace TSqlJump
                 if (form.ShowDialog() != DialogResult.OK || form.SelectedReference == null)
                     return;
 
-                if (form.SelectedAction == QuickObjectSearchAction.Locate)
-                    SqlObjectNavigator.Locate(form.SelectedObjectType, form.SelectedReference, connection);
-                else
-                    SqlObjectNavigator.Open(form.SelectedObjectType, form.SelectedReference, connection);
-                
-                //form.Dispose();
+                switch (form.SelectedAction)
+                {
+                    case QuickObjectSearchAction.Locate:
+                        SqlObjectNavigator.Locate(form.SelectedObjectType, form.SelectedReference, connection);
+                        break;
+
+                    case QuickObjectSearchAction.GoToObject:
+                        SqlObjectNavigator.Open(form.SelectedObjectType, form.SelectedReference, connection);
+                        break;
+
+                    case QuickObjectSearchAction.SelectTable:
+                        SqlObjectNavigator.SelectTable(form.SelectedReference, connection);
+                        break;
+                }
             }
+        }
+
+        private void ShowDataDiagram(object sender, EventArgs e)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+
+            Func<System.Data.Common.DbConnection> connectionFactory =
+                SqlConnectionProvider.CreateConnectionFactory(out string databaseName);
+
+            if (connectionFactory == null)
+            {
+                MessageBox.Show(
+                    "No active SQL Server connection was found.\n\n" +
+                    "Open a query window, or select a database node in Object Explorer.",
+                    "TSqlJump",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            _ = package.JoinableTaskFactory.RunAsync(async () =>
+            {
+                try
+                {
+                    await DataDiagramWindow.OpenAsync(package, connectionFactory, databaseName);
+                }
+                catch (Exception ex)
+                {
+                    await package.JoinableTaskFactory.SwitchToMainThreadAsync();
+                    MessageBox.Show(ex.Message, "TSqlJump", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            });
         }
 
         private void LocateInObjectExplorer(object sender, EventArgs e)
